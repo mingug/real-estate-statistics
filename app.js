@@ -92,7 +92,9 @@ function render(){
 }
 function renderChart(history){
  let arr=history.slice(-Number($('range').value));
+ if(!$('chartModeWrap').hidden&&$('chartMode').value==='compare'){renderComparison();return}
  const cumulative=!$('chartModeWrap').hidden&&$('chartMode').value==='index';
+ if(cumulative){for(let i=arr.length-1;i>0;i--){if(monthNumber(arr[i].d)-monthNumber(arr[i-1].d)!==1){arr=arr.slice(i);break}}}
  if(cumulative&&arr.length){let value=100;arr=arr.map((x,i)=>{if(i)value*=1+x.v/100;return {...x,v:value}})}
  const box=$('chart');box.replaceChildren();
  if(!arr.length){box.append(el('p','선택 지역의 자료가 없습니다.','empty'));return}
@@ -102,10 +104,27 @@ function renderChart(history){
  const X=i=>l+(w-l-r)*(arr.length===1?.5:i/(arr.length-1)),Y=v=>t+(h-t-b)*(max-v)/(max-min);
  let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('role','img');svg.setAttribute('aria-label','선택 지역의 시계열 그래프');
  let grid='';for(let i=0;i<4;i++){let v=min+(max-min)*i/3,y=Y(v);grid+='<line x1="'+l+'" y1="'+y+'" x2="'+(w-r)+'" y2="'+y+'" stroke="#dce6e8"/><text x="'+(l-5)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#58717d">'+fmt(v)+'</text>'}
- let line=arr.map((x,i)=>(i?'L':'M')+X(i)+','+Y(x.v)).join(' ');
+ let line=arr.map((x,i)=>{let previous=arr[i-1],gap=previous&&(x.d.includes('-')?monthNumber(x.d)-monthNumber(previous.d)>1:Number(x.d)-Number(previous.d)>1);return (i&&!gap?'L':'M')+X(i)+','+Y(x.v)}).join(' ');
  svg.innerHTML=grid+'<path d="'+line+'" fill="none" stroke="#087e83" stroke-width="2.5" stroke-linejoin="round"/>'+
  arr.map((x,i)=>i===0||i===arr.length-1?'<text x="'+X(i)+'" y="'+(h-7)+'" text-anchor="'+(i===0?'start':'end')+'" font-size="10" fill="#58717d">'+x.d+'</text>':'').join('');
  box.append(svg,el('p',cumulative?'첫 관측월을 100으로 두고 월 변동률을 복리 적용한 참고 지수입니다.':'기준일까지 '+fmt(arr.length)+'개 관측값 · '+config.unit,'hint'));
+}
+function monthNumber(d){let [y,m]=d.split('-').map(Number);return y*12+m}
+function renderComparison(){
+ const box=$('chart');box.replaceChildren();
+ const arr=(config.priceMode&&$('basis').value==='district'?data.prices.districts.records:data.prices.records)
+  .filter(x=>x.region===region&&x.month<=date).sort((a,b)=>a.month.localeCompare(b.month)).slice(-Number($('range').value));
+ const series=[['sale','매매','#b4512e'],['jeonse','전세','#087e83'],['rent','월세','#176b9b']];
+ const values=arr.flatMap(x=>series.map(([k])=>x[k]).filter(v=>v!=null));
+ if(!values.length){box.append(el('p','선택 지역의 자료가 없습니다.','empty'));return}
+ let min=Math.min(0,...values),max=Math.max(0,...values);if(min===max)max++;
+ const X=i=>40+265*(arr.length===1?.5:i/(arr.length-1)),Y=v=>12+115*(max-v)/(max-min);
+ let svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 320 166');svg.setAttribute('role','img');svg.setAttribute('aria-label','매매 전세 월세 월별 변동률 비교');
+ let markup='';for(let i=0;i<4;i++){let v=min+(max-min)*i/3,y=Y(v);markup+='<line x1="40" x2="305" y1="'+y+'" y2="'+y+'" stroke="#dce6e8"/><text x="35" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#58717d">'+fmt(v)+'%</text>'}
+ for(const [k,name,c] of series){let path='',last=null;arr.forEach((x,i)=>{if(x[k]==null){last=null;return}let consecutive=last!=null&&monthNumber(x.month)-monthNumber(last)===1;path+=(consecutive?'L':'M')+X(i)+','+Y(x[k])+' ';last=x.month});markup+='<path d="'+path+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'}
+ if(arr.length)markup+='<text x="40" y="153" font-size="10" fill="#58717d">'+arr[0].month+'</text><text x="305" y="153" text-anchor="end" font-size="10" fill="#58717d">'+arr.at(-1).month+'</text>';
+ svg.innerHTML=markup;box.append(svg,el('p','매매 · 전세 · 월세 순으로 표시한 전월 대비 변동률입니다.','hint'));
+ const legend=el('div',null,'legend');for(const [,name,c] of series){let s=el('span','● '+name);s.style.color=c;legend.append(s)}box.append(legend);
 }
 const ns='http://www.w3.org/2000/svg';
 function bounds(list){
@@ -127,7 +146,7 @@ function mapKey(x){
 }
 function color(v,max){
  if(v==null)return '#d7e0e3';
- if(config.kind==='percent'){
+ if(config.kind==='percent'&&!['ratio','conversion','jeonse_rate','mortgage_rate'].includes(metric)){
   let a=Math.min(1,Math.abs(v)/(max||1)),lo=v<0?[66,135,179]:[219,121,71],hi=[229,236,238];
   return 'rgb('+hi.map((n,i)=>Math.round(n+(lo[i]-n)*a)).join(',')+')';
  }
@@ -152,7 +171,9 @@ function renderMap(){
  if(useProvince){
   for(const x of data.provinces.provinces){if(!x.label)continue;let t=document.createElementNS(ns,'text');t.setAttribute('x',x.label[0]);t.setAttribute('y',x.label[1]);t.setAttribute('font-size',Math.max(view[2],view[3])/53);t.setAttribute('text-anchor','middle');t.textContent=x.key;svg.append(t)}
  }
- $('legend').replaceChildren(el('span',config.kind==='percent'?'하락':'낮음'),el('span',null,'swatch'),el('span',config.kind==='percent'?'상승':'높음'),el('span','회색은 자료 없음'));
+ let diverge=config.kind==='percent'&&!['ratio','conversion','jeonse_rate','mortgage_rate'].includes(metric);
+ let sw=el('span',null,diverge?'swatch':'swatch sequential');
+ $('legend').replaceChildren(el('span',diverge?'하락':'낮음'),sw,el('span',diverge?'상승':'높음'),el('span','회색은 자료 없음'));
  const pb=$('provinces');pb.replaceChildren();
  for(const p of data.provinces.provinces){let b=el('button',p.key,region===p.key?'active':'');b.type='button';b.onclick=()=>selectRegion(index.has(p.key)?p.key:p.key,true);pb.append(b)}
  const rl=$('regionList');rl.replaceChildren();
@@ -170,6 +191,7 @@ window.addEventListener('pointermove',e=>{if(!drag)return;let dx=e.clientX-drag.
 window.addEventListener('pointerup',()=>{if(dragMoved)renderMap();drag=null;setTimeout(()=>dragMoved=false,0)});
 function renderTable(){
  let history=$('tableView').value==='history',query=$('search').value.trim().toLowerCase();
+ if(mode==='prices'){renderPriceTable(history,query);return}
  $('tableTitle').textContent=history?'선택 지역 과거 기록':'지역별 비교';
  tableRows=history?[...(index.get(region)?.values()||[])].sort((a,b)=>b.d.localeCompare(a.d)):rows.filter(x=>x.d===date);
  tableRows=tableRows.filter(x=>displayKey(x.r).toLowerCase().includes(query));
@@ -179,9 +201,25 @@ function renderTable(){
  for(const x of tableRows){let tr=el('tr'),a=el('td');if(history)a.textContent=x.d;else{let b=el('button',displayKey(x.r));b.onclick=()=>selectRegion(x.r,true);a.append(b)}tr.append(a,el('td',formatted(x.v),'num'),el('td',x.provisional?'잠정':'공표'));fragment.append(tr)}
  body.append(fragment);$('tableHint').textContent=fmt(tableRows.length)+'개 기록';
 }
+function renderPriceTable(history,query){
+ const raw=$('basis').value==='district'?data.prices.districts.records:data.prices.records;
+ tableRows=raw.filter(x=>(history?x.region===region:x.month===date)&&displayKey(x.region).toLowerCase().includes(query))
+  .sort((a,b)=>history?b.month.localeCompare(a.month):displayKey(a.region).localeCompare(displayKey(b.region),'ko'));
+ $('tableTitle').textContent=history?'선택 지역 가격 기록':'지역별 매매·전세·월세 변동률';
+ const head=$('thead'),body=$('tbody'),tr=el('tr');head.replaceChildren();body.replaceChildren();
+ for(const s of [history?'기준월':'지역','매매','전세','월세'])tr.append(el('th',s));head.append(tr);
+ const fragment=document.createDocumentFragment();
+ for(const x of tableRows){let row=el('tr'),a=el('td');if(history)a.textContent=x.month;else{let b=el('button',displayKey(x.region));b.onclick=()=>selectRegion(x.region,true);a.append(b)}
+  row.append(a,...['sale','jeonse','rent'].map(k=>el('td',pct(x[k]),'num')));fragment.append(row)}
+ body.append(fragment);$('tableHint').textContent=fmt(tableRows.length)+'개 기록 · 전월 대비 %';
+}
 function download(text,name,type){let blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-$('csv').onclick=()=>{const q=s=>'"'+String(s??'').replaceAll('"','""')+'"';download('\ufeff'+[['지역','기준시점',config.label,config.unit,'상태'],...tableRows.map(x=>[displayKey(x.r),x.d,x.v,config.unit,x.provisional?'잠정':'공표'])].map(r=>r.map(q).join(',')).join('\n'),'부동산통계_'+date+'.csv','text/csv;charset=utf-8')};
+$('csv').onclick=()=>{const q=s=>'"'+String(s??'').replaceAll('"','""')+'"';let csv=mode==='prices'?[['지역','기준월','매매 변동률(%)','전세 변동률(%)','월세 변동률(%)'],...tableRows.map(x=>[displayKey(x.region),x.month,x.sale,x.jeonse,x.rent])]:[['지역','기준시점',config.label,config.unit,'상태'],...tableRows.map(x=>[displayKey(x.r),x.d,x.v,config.unit,x.provisional?'잠정':'공표'])];download('\ufeff'+csv.map(r=>r.map(q).join(',')).join('\n'),'부동산통계_'+date+'.csv','text/csv;charset=utf-8')};
 function renderNotes(){
+ const published=$('publishedNotes');published.replaceChildren();
+ const shared=(data.notes||[]).filter(n=>n.region==='전국'||n.region===displayKey(region));
+ if(!shared.length)published.append(el('p','공개된 지역 기록이 없습니다.','hint'));
+ for(const n of shared.slice().reverse()){let d=el('div',null,'note');d.append(el('strong',n.region+' · '+n.date),el('div',n.text));published.append(d)}
  const box=$('notes');box.replaceChildren();
  for(const n of notes.filter(n=>n.region===region).slice().reverse()){
   let d=el('div',null,'note'),b=el('button','삭제','quiet');b.type='button';b.onclick=()=>{if(confirm('이 메모를 삭제할까요?')){notes=notes.filter(x=>x.id!==n.id);saveNotes();renderNotes()}};d.append(b,el('div',n.date,'hint'),el('div',n.text));box.append(d)
@@ -205,7 +243,7 @@ $('popFilter').onchange=renderMap;
 $('search').oninput=renderTable;$('tableView').onchange=renderTable;
 $('reset').onclick=()=>{metric='';region='전국';date='';zoom=1;view=null;$('basis').value='district';$('supplyBasis').value='';$('supplyTime').value='cumulative';$('popFilter').checked=true;$('search').value='';$('tableView').value='regions';refresh(true)};
 async function init(){
- const names={map:'population-map',popHistory:'population-history',provinces:'province-boundaries',unsold:'unsold-snapshot',supply:'supply',prices:'prices',official:'official'};
+ const names={map:'population-map',popHistory:'population-history',provinces:'province-boundaries',unsold:'unsold-snapshot',supply:'supply',prices:'prices',official:'official',notes:'notes'};
  await Promise.all(Object.entries(names).map(async([k,n])=>{let r=await fetch(n+'.json');if(!r.ok)throw Error(n+' '+r.status);data[k]=await r.json()}));
  try{notes=JSON.parse(localStorage.getItem('mingug-housing-notes')||'[]')}catch(e){notes=[]}
  nav();refresh(true);

@@ -29,12 +29,13 @@
 <div id="mapFrame"><svg id="map" role="img" aria-label="지역 선택 지도"></svg></div>
 <div id="legend" class="legend"></div><p class="hint">지역을 누르거나 확대해 시군구를 선택하세요. 지도를 끌어 이동할 수 있습니다.</p>
 </div>
-<aside class="panel detail"><div class="eyebrow">SELECTED REGION</div><h2 id="detailTitle">전국</h2><p id="detailText" class="hint"></p><div id="chart"></div><label id="chartModeWrap">그래프 기준<select id="chartMode"><option value="rate">월 변동률</option><option value="index">누적 지수 · 시작 100</option></select></label><label>그래프 기간<select id="range"><option value="12">최근 1년</option><option value="36">최근 3년</option><option value="60">최근 5년</option><option value="120">최근 10년</option><option value="999">전체 기간</option></select></label><div id="regionList" class="region-list"></div></aside>
+<aside class="panel detail"><div class="eyebrow">SELECTED REGION</div><h2 id="detailTitle">전국</h2><p id="detailText" class="hint"></p><div id="chart"></div><label id="chartModeWrap">그래프 기준<select id="chartMode"><option value="compare">매매·전세·월세 비교</option><option value="rate">선택 지표 변동률</option><option value="index">누적 지수 · 시작 100</option></select></label><label>그래프 기간<select id="range"><option value="12">최근 1년</option><option value="36">최근 3년</option><option value="60">최근 5년</option><option value="120">최근 10년</option><option value="999">전체 기간</option></select></label><div id="regionList" class="region-list"></div></aside>
 </section>
 <section class="panel" id="tablePanel"><div class="section-head"><div><div class="eyebrow">DATA TABLE</div><h2 id="tableTitle">지역별 통계</h2></div><button id="csv" class="quiet">CSV 내려받기</button></div>
 <div class="table-tools"><input id="search" placeholder="지역 이름 검색" aria-label="지역 이름 검색"><select id="tableView" aria-label="표 보기"><option value="regions">지역별 비교</option><option value="history">선택 지역 과거 기록</option></select></div>
 <div class="table-scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div><p class="hint" id="tableHint"></p></section>
 <section class="panel" id="notesPanel"><div class="section-head"><div><div class="eyebrow">MY NOTES</div><h2>나의 지역 메모</h2></div><button id="exportNotes" class="quiet">메모 내보내기</button></div>
+<div class="section-head"><h3>공개 업데이트 기록</h3><a href="https://github.com/mingug/real-estate-statistics/edit/main/notes.json" target="_blank" rel="noopener">GitHub에서 공개 기록 관리 ↗</a></div><div id="publishedNotes"></div>
 <form id="noteForm"><label>선택 지역 메모<textarea id="noteText" rows="3" placeholder="지역에 대한 메모를 작성하세요." required></textarea></label><button type="submit">이 브라우저에 저장</button></form><div id="notes"></div>
 <p class="hint">메모는 현재 브라우저에 저장됩니다. 다른 기기와 자동 공유되지 않습니다.</p></section>
 <section class="panel sources"><h2>자료 출처와 기준</h2><p id="sourceNote"></p>
