@@ -1,10 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const modes={map:'지도·가격',prices:'가격 변동표',permits:'인허가',sales:'분양',completions:'준공',starts:'착공',unsold:'미분양',population:'인구',official:'공시가격'};
+const modes={map:'지도·가격 추적',prices:'가격 변동표',permits:'인허가',sales:'분양',completions:'준공',starts:'착공',unsold:'미분양',population:'인구',official:'공시가격',compare:'지표 비교'};
 const priceMetrics={sale:'매매 변동률',jeonse:'전세 변동률',rent:'월세 변동률',ratio:'전세가율',conversion:'전월세전환율',jeonse_rate:'전세대출 금리',mortgage_rate:'주택담보대출 금리'};
 const regions=['서울','부산','대구','인천','광주','대전','울산','세종','경기','강원','충북','충남','전북','전남','경북','경남','제주'];
 const metro=['서울','인천','경기'];
-let data={},mode='map',metric='sale',region='전국',date='',zoom=1,view=null,rows=[],index=new Map(),dates=[],mapRegions=[],tableRows=[],notes=[];
+let data={},mode='map',metric='sale',mapIndicator='sale',mapPalette='value',region='전국',date='',zoom=1,view=null,rows=[],index=new Map(),dates=[],mapRegions=[],tableRows=[],notes=[];
+const activeMode=()=>mode==='map'?(Object.keys(priceMetrics).includes(mapIndicator)?'prices':mapIndicator==='completed'?'unsold':mapIndicator):mode;
 const fmt=n=>n==null?'—':Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2});
 const pct=n=>n==null?'—':(n>0?'+':'')+fmt(n)+'%';
 const displayKey=k=>k.replaceAll('|',' ');
@@ -14,16 +15,16 @@ function listOptions(node,items,selected){options(node,items.map(x=>[x,displayKe
 function add(r,d,v,extra={}){if(typeof v==='number'&&Number.isFinite(v))rows.push({r,d,v,...extra})}
 function build(){
  rows=[];let unit='%',label='',source='',kind='percent';
- const priceMode=mode==='map'||mode==='prices';
+ const current=activeMode(),priceMode=current==='prices';
  if(priceMode){
   label=priceMetrics[metric];source='한국부동산원 R-ONE 및 은행 공시 자료 · 월별 전월 대비 변동률과 비율은 각각 다른 지표입니다.';
   let district=$('basis').value==='district';
   if(['ratio','conversion','jeonse_rate','mortgage_rate'].includes(metric))district=false;
   const arr=district?data.prices.districts.records:data.prices.records;
   for(const x of arr)add(x.region,x.month,x[metric]);
- }else if(['permits','starts','completions','sales'].includes(mode)){
-  label=modes[mode];unit='호';kind='count';source='국토교통 통계누리 · 연중 누계와 월 실적을 선택할 수 있습니다. 분양은 공동주택 분양·임대·조합 기준입니다. 잠정치는 변경될 수 있습니다.';
-  let field=$('supplyBasis').value,time=$('supplyTime').value,raw=data.supply[mode].rows;
+ }else if(['permits','starts','completions','sales'].includes(current)){
+  label=modes[current];unit='호';kind='count';source='국토교통 통계누리 · 연중 누계와 월 실적을 선택할 수 있습니다. 분양은 공동주택 분양·임대·조합 기준입니다. 잠정치는 변경될 수 있습니다.';
+  let field=$('supplyBasis').value,time=$('supplyTime').value,raw=data.supply[current].rows;
   let lookup=new Map(raw.map(x=>[x.region+'|'+x.date,x]));
   for(const x of raw){
    let v=x[field];
@@ -34,16 +35,16 @@ function build(){
    }
    add(x.region,x.date,v,{provisional:x.provisional});
   }
- }else if(mode==='unsold'){
+ }else if(current==='unsold'){
   label=metric==='completed'?'준공 후 미분양':'전체 미분양';unit='호';kind='count';source='국토교통 통계누리 · 월말 미분양 주택 재고입니다.';
   for(const [d,p,s,total,completed] of data.unsold.rows)add(s==='계'?p:p+'|'+s,d,metric==='completed'?completed:total);
- }else if(mode==='population'){
+ }else if(current==='population'){
   label='주민등록인구';unit='명';kind='count';source='행정안전부 주민등록 인구통계 · 외국인 제외. 행정구역 변경으로 과거 지역과 경계가 다를 수 있습니다.';
   for(const [d,group] of Object.entries(data.popHistory.months)){
    let sum=0,seen=0;for(const [k,v] of Object.entries(group)){if(k.endsWith('|계')){let p=k.split('|')[0];add(p,d,v);if(p!=='전국'&&p!=='전남광주'){sum+=v;seen++}}else add(k,d,v)}
    if(seen&&!('전국|계' in group))add('전국',d,sum);
   }
- }else if(mode==='official'){
+ }else if(current==='official'){
   label=metric==='평균 금액'?'공동주택 평균 공시가격':'공동주택 공시가격 변동률';source=metric==='평균 금액'?'공동주택 호당 평균 공시가격 · 만원 단위. 공개된 일부 연도·지역만 표시합니다.':'국토교통부 공동주택 공시가격 연간 변동률 · 2007~2022 한국부동산연구원, 2023~2026 결정·공시 자료. 시도 단위이며 거래가격과 기준이 다릅니다.';
   if(metric==='평균 금액'){unit='만원';kind='count'}
   for(const x of data.official)if(x.type===metric)add(x.region,String(x.year),x.value);
@@ -60,17 +61,20 @@ let config={};
 const val=(r,d=date)=>index.get(r)?.get(d)?.v??null;
 const formatted=n=>n==null?'—':config.kind==='percent'?(['sale','jeonse','rent','전체','아파트','연립','다세대'].includes(metric)?pct(n):fmt(n)+'%'):fmt(n)+' '+config.unit;
 function configureMetric(){
- let items=(mode==='map'||mode==='prices')?Object.entries(priceMetrics):mode==='unsold'?[['total','전체 미분양'],['completed','준공 후 미분양']]:mode==='official'?[['전체','전체 공동주택 변동률'],['아파트','아파트 변동률'],['연립','연립 변동률'],['다세대','다세대 변동률'],['평균 금액','평균 공시가격 금액']]:[];
+ let current=activeMode();
+ if(mode==='map')metric=mapIndicator==='completed'?'completed':mapIndicator==='unsold'?'total':mapIndicator;
+ let items=current==='prices'?Object.entries(priceMetrics):current==='unsold'?[['total','전체 미분양'],['completed','준공 후 미분양']]:current==='official'?[['전체','전체 공동주택 변동률'],['아파트','아파트 변동률'],['연립','연립 변동률'],['다세대','다세대 변동률'],['평균 금액','평균 공시가격 금액']]:[];
  if(!items.some(x=>x[0]===metric))metric=items[0]?.[0]||'';
- options($('metric'),items,metric);$('metricWrap').hidden=!items.length;
- $('basisWrap').hidden=!(mode==='map'||mode==='prices')||!['sale','jeonse','rent'].includes(metric);
- $('supplyWrap').hidden=!['permits','starts','completions','sales'].includes(mode);
+ options($('metric'),items,metric);$('metricWrap').hidden=mode==='map'||!items.length;
+ $('mapIndicatorWrap').hidden=mode!=='map';
+ $('basisWrap').hidden=current!=='prices'||!['sale','jeonse','rent'].includes(metric);
+ $('supplyWrap').hidden=!['permits','starts','completions','sales'].includes(current);
  $('supplyTimeWrap').hidden=$('supplyWrap').hidden;
  if(!$('supplyWrap').hidden){
-  const items=mode==='sales'?[['total','총합'],['sale','분양'],['rent','임대'],['association','조합']]:[['value','40㎡ 초과'],['total','전체 규모'],['small','40㎡ 이하']];
+  const items=current==='sales'?[['total','총합'],['sale','분양'],['rent','임대'],['association','조합']]:[['value','40㎡ 초과'],['total','전체 규모'],['small','40㎡ 이하']];
   options($('supplyBasis'),items,$('supplyBasis').value);
  }
- $('popFilterWrap').hidden=!['map','population','unsold'].includes(mode);
+ $('popFilterWrap').hidden=mode!=='map'&&!['population','unsold'].includes(current);
  $('chartModeWrap').hidden=!((mode==='map'||mode==='prices')&&['sale','jeonse','rent'].includes(metric));
 }
 function refresh(resetDate=false){
@@ -127,6 +131,8 @@ function renderComparison(){
  const legend=el('div',null,'legend');for(const [,name,c] of series){let s=el('span','● '+name);s.style.color=c;legend.append(s)}box.append(legend);
 }
 const ns='http://www.w3.org/2000/svg';
+const provincePalette=['#c783a0','#80b7c4','#a0acd4','#9ab990','#cfad74','#bd99c9','#d49898','#b5a781','#87b5a3','#c5a27e','#cbb482','#d9a39b','#a5b9a0','#9ebbb5','#a9b6cb','#b8b48c'];
+function provinceColor(p){let i=regions.indexOf(p);return provincePalette[(i<0?15:i)%provincePalette.length]}
 function bounds(list){
  let b=[Infinity,Infinity,-Infinity,-Infinity];for(const x of list){if(!x.bounds)continue;let [a,c,d,e]=x.bounds;b=[Math.min(b[0],a),Math.min(b[1],c),Math.max(b[2],d),Math.max(b[3],e)]}return Number.isFinite(b[0])?b:[0,0,100,100];
 }
@@ -141,7 +147,7 @@ function selectRegion(r,fit=false){
 function mapKey(x){
  if(index.has(x.key))return x.key;
  const alt=x.legacyP+'|'+x.d;if(index.has(alt))return alt;
- if(mode==='population'&&index.has(x.parent))return x.parent;
+ if(activeMode()==='population'&&index.has(x.parent))return x.parent;
  return null;
 }
 function color(v,max){
@@ -154,7 +160,8 @@ function color(v,max){
 }
 function renderMap(){
  const svg=$('map'),base=padded(bounds(allMap()));if(!view)view=base;
- const useProvince=zoom<2.2||mode==='official'||['permits','starts','completions','sales'].includes(mode)||(config.priceMode&&($('basis').value==='size'||!['sale','jeonse','rent'].includes(metric)));
+ const current=activeMode();
+ const useProvince=zoom<2.2||current==='official'||['permits','starts','completions','sales'].includes(current)||(config.priceMode&&($('basis').value==='size'||!['sale','jeonse','rent'].includes(metric)));
  let list=useProvince?data.provinces.provinces:(zoom>=4?data.map.leaves:allMap());
  if(!useProvince&&$('popFilter').checked)list=list.filter(x=>x.population>=200000);
  function key(x){return useProvince?x.key:mapKey(x)}
@@ -163,7 +170,7 @@ function renderMap(){
  for(const x of list){
   if(!x.path)continue;
   const k=key(x),v=val(k),p=document.createElementNS(ns,'path');
-  p.setAttribute('d',x.path);p.setAttribute('fill',color(v,max));if(k===region)p.classList.add('selected');
+  p.setAttribute('d',x.path);p.setAttribute('fill',mapPalette==='province'?provinceColor(x.p||x.key):color(v,max));if(k===region)p.classList.add('selected');
   const title=document.createElementNS(ns,'title');title.textContent=displayKey(k||x.key)+' · '+formatted(v);p.append(title);
   p.addEventListener('click',()=>{if(dragMoved)return;if(useProvince){if(index.has(x.key))selectRegion(x.key,true);else{view=padded(bounds(allMap().filter(y=>y.p===x.key)));zoom=2.8;renderMap()}}else if(k)selectRegion(k,false)});
   svg.append(p);
@@ -173,9 +180,9 @@ function renderMap(){
  }
  let diverge=config.kind==='percent'&&!['ratio','conversion','jeonse_rate','mortgage_rate'].includes(metric);
  let sw=el('span',null,diverge?'swatch':'swatch sequential');
- $('legend').replaceChildren(el('span',diverge?'하락':'낮음'),sw,el('span',diverge?'상승':'높음'),el('span','회색은 자료 없음'));
+ $('legend').replaceChildren(...(mapPalette==='province'?[el('span','광역시·도별 색상')]:[el('span',diverge?'하락':'낮음'),sw,el('span',diverge?'상승':'높음'),el('span','회색은 자료 없음')]));
  const pb=$('provinces');pb.replaceChildren();
- for(const p of data.provinces.provinces){let b=el('button',p.key,region===p.key?'active':'');b.type='button';b.onclick=()=>selectRegion(index.has(p.key)?p.key:p.key,true);pb.append(b)}
+ for(const p of data.provinces.provinces){let b=el('button',null,region===p.key?'active':'');b.type='button';let dot=el('i');dot.style.background=provinceColor(p.key);b.append(dot,el('span',p.key),el('small',fmt(allMap().filter(x=>x.p===p.key&&(!$('popFilter').checked||x.population>=200000)).length)+'곳'));b.onclick=()=>selectRegion(p.key,true);pb.append(b)}
  const rl=$('regionList');rl.replaceChildren();
  let keys=[...index.keys()].filter(k=>k.includes('|')&&(!region.includes('|')?region==='전국'||k.startsWith(region+'|'):k.startsWith(region.split('|')[0]+'|')));
  if($('popFilter').checked&&!$('popFilterWrap').hidden){const pop=new Map(allMap().map(x=>[x.key,x.population]));keys=keys.filter(k=>(pop.get(k)??0)>=200000)}
@@ -228,9 +235,30 @@ function renderNotes(){
 function saveNotes(){try{localStorage.setItem('mingug-housing-notes',JSON.stringify(notes))}catch(e){alert('브라우저 저장 공간을 확인하세요.')}}
 $('noteForm').onsubmit=e=>{e.preventDefault();let text=$('noteText').value.trim();if(!text)return;notes.push({id:Date.now(),region,date:new Date().toLocaleString('ko-KR'),text});saveNotes();$('noteText').value='';renderNotes()};
 $('exportNotes').onclick=()=>download(JSON.stringify(notes,null,2),'마민국_지역메모.json','application/json');
-function nav(){
- $('nav').replaceChildren();for(const [k,v] of Object.entries(modes)){let b=el('button',v,k===mode?'active':'');b.setAttribute('aria-pressed',String(k===mode));b.onclick=()=>{mode=k;metric='';date='';region='전국';view=null;zoom=1;nav();refresh(true)};$('nav').append(b)}
+function toggleViews(){
+ const supply=['permits','sales','completions','starts','unsold'].includes(mode);
+ $('pricePanel').hidden=mode!=='prices';
+ $('comparePanel').hidden=mode!=='compare';
+ $('supplyPanel').hidden=!supply;
+ $('legacyPanel').hidden=mode==='prices'||mode==='compare'||supply;
+ $('mapIntro').hidden=mode!=='map';
+ $('provinceColors').parentElement.hidden=mode!=='map';
+ window.dispatchEvent(new CustomEvent('housing-view',{detail:mode}));
 }
+function nav(){
+ $('nav').replaceChildren();for(const [k,v] of Object.entries(modes)){let b=el('button',v,k===mode?'active':'');b.setAttribute('aria-pressed',String(k===mode));b.onclick=()=>{let selection=mode==='map'&&k==='prices'?{region,date}:null;mode=k;metric='';date='';region='전국';view=null;zoom=1;nav();toggleViews();if(selection)window.dispatchEvent(new CustomEvent('housing-price-selection',{detail:selection}));if(['map','population','official'].includes(mode))refresh(true)};$('nav').append(b)}
+}
+$('mapIndicator').onchange=()=>{mapIndicator=$('mapIndicator').value;region='전국';view=null;zoom=1;refresh(true)};
+function setPalette(p){mapPalette=p;$('provinceColors').classList.toggle('active',p==='province');$('valueColors').classList.toggle('active',p==='value');renderMap()}
+$('provinceColors').onclick=()=>setPalette('province');$('valueColors').onclick=()=>setPalette('value');
+$('jumpPrices').onclick=()=>{[...$('nav').children].find(b=>b.textContent===modes.prices)?.click();window.scrollTo({top:0,behavior:'smooth'})};
+let pageZoom=100;
+try{pageZoom=Math.max(70,Math.min(150,Number(localStorage.getItem('mmk-page-zoom'))||100))}catch(e){}
+function applyPageZoom(n){pageZoom=Math.max(70,Math.min(150,n));$('pageContent').style.zoom=pageZoom/100;$('pageZoom').textContent=pageZoom+'%';try{localStorage.setItem('mmk-page-zoom',pageZoom)}catch(e){}}
+$('zoomPageOut').onclick=()=>applyPageZoom(pageZoom-10);$('zoomPageIn').onclick=()=>applyPageZoom(pageZoom+10);$('zoomPageReset').onclick=()=>applyPageZoom(100);
+window.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();applyPageZoom(pageZoom+(e.deltaY<0?10:-10))}},{passive:false});
+window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','0'].includes(e.key)){e.preventDefault();applyPageZoom(e.key==='0'?100:pageZoom+(e.key==='-'?-10:10))}});
+applyPageZoom(pageZoom);
 $('metric').onchange=()=>{metric=$('metric').value;refresh(true)};
 $('basis').onchange=()=>{region='전국';view=null;zoom=1;refresh(true)};
 $('supplyBasis').onchange=()=>refresh(true);
@@ -246,6 +274,6 @@ async function init(){
  const names={map:'population-map',popHistory:'population-history',provinces:'province-boundaries',unsold:'unsold-snapshot',supply:'supply',prices:'prices',official:'official',notes:'notes'};
  await Promise.all(Object.entries(names).map(async([k,n])=>{let r=await fetch(n+'.json',{cache:'no-cache'});if(!r.ok)throw Error(n+' '+r.status);data[k]=await r.json()}));
  try{notes=JSON.parse(localStorage.getItem('mingug-housing-notes')||'[]')}catch(e){notes=[]}
- nav();refresh(true);window.dispatchEvent(new CustomEvent('housing-data-ready',{detail:data}));
+ nav();toggleViews();refresh(true);window.housingData=data;window.dispatchEvent(new CustomEvent('housing-data-ready',{detail:data}));
 }
 init().catch(e=>{$('status').textContent='자료를 불러오지 못했습니다. '+e.message});

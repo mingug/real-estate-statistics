@@ -149,6 +149,8 @@ $('seriesCsv').onclick=()=>{
  a.href=url;a.download='MMK_지표비교.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 };
 const rebPromise=fetch('reb-prices.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('가격 자료 '+r.status);return r.json()});
-window.addEventListener('housing-data-ready',e=>{rebPromise.then(reb=>loadData(e.detail,reb)).catch(err=>{$('seriesHint').textContent='비교 자료를 불러오지 못했습니다. '+err.message})},{once:true});
+function start(data){rebPromise.then(reb=>loadData(data,reb)).catch(err=>{$('seriesHint').textContent='비교 자료를 불러오지 못했습니다. '+err.message})}
+if(window.housingData)start(window.housingData);else window.addEventListener('housing-data-ready',e=>start(e.detail),{once:true});
+window.addEventListener('housing-view',e=>{if(e.detail==='compare'&&ready)requestAnimationFrame(render)});
 let resize;window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(render,180)});
 })();

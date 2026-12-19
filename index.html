@@ -4,14 +4,39 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MMK 부동산 통계</title>
 <meta name="description" content="MMK 지역별 주택 가격과 공급 통계 비교 대시보드">
-<link rel="stylesheet" href="style.css?v=20261219-3">
-<link rel="stylesheet" href="explorer.css?v=20261219-3">
+<link rel="stylesheet" href="style.css?v=20261219-4">
+<link rel="stylesheet" href="explorer.css?v=20261219-4">
+<link rel="stylesheet" href="dashboard.css?v=20261219-4">
 </head>
 <body>
-<header class="top"><div class="top-inner"><a class="brand" href="./"><span class="logo">▥</span><span>MMK <b>부동산 통계</b></span></a><span class="edition">REGIONAL HOUSING DATA</span></div></header>
+<div class="zoom-bar" role="group" aria-label="화면 전체 크기 조절"><span>화면 크기</span><button id="zoomPageOut" aria-label="화면 축소">−</button><output id="pageZoom">100%</output><button id="zoomPageIn" aria-label="화면 확대">+</button><button id="zoomPageReset">100%로</button><small>Ctrl + 마우스 휠</small></div>
+<div id="pageContent">
+<header class="top"><div class="top-inner"><a class="brand" href="./"><span class="logo">▥</span><span>MMK <b>부동산 통합 통계</b></span></a><a class="header-source" href="https://www.reb.or.kr/r-one/" target="_blank" rel="noopener">한국부동산원 R-ONE ↗</a><span class="edition">HOUSING DATA</span></div></header>
 <main>
-<div class="intro"><div class="eyebrow">MMK 부동산 대시보드</div><h1>지역별 부동산 통계</h1><p>가격과 공급 지표를 선택해 한 그래프에서 비교하세요.</p></div>
-<section class="panel explorer" aria-labelledby="explorerTitle">
+<nav id="nav" aria-label="통계 전환"></nav>
+<section id="pricePanel" hidden aria-label="매매·전세·월세 가격 변동 추적">
+ <div class="panel price-panel">
+  <div class="section-head"><div><div class="eyebrow">SALE · JEONSE · RENT</div><h1>매매·전세·월세 가격 변동 추적</h1></div><span class="badge">한국부동산원 · 월간</span></div>
+  <p class="hint">지역과 면적을 선택하고 가격 수준, 변동률, 전세가율을 같은 그래프에서 비교합니다.</p>
+  <div class="price-filters">
+   <label>가격 자료<select id="priceBasis"><option value="district">시군구 · 아파트 전체</option><option value="size">시도 · 면적별 아파트</option><option value="total">시도 · 전체 주택</option></select></label>
+   <label id="sizeWrap" hidden>면적<select id="priceSize"><option value="0">40㎡ 이하</option><option value="1">40~60㎡</option><option value="2" selected>60~85㎡</option><option value="3">85~102㎡</option><option value="4">102~135㎡</option><option value="5">135㎡ 초과</option></select></label>
+   <label>가격 지역<select id="priceRegion"></select></label>
+   <label>가격 기준월<select id="priceDate"></select></label>
+   <label>그래프 기간<select id="priceRange"><option value="12">최근 1년</option><option value="24">최근 2년</option><option value="36">최근 3년</option><option value="60">최근 5년</option><option value="120">최근 10년</option><option value="180">최근 15년</option><option value="240">최근 20년</option><option value="999">전체 기간</option></select></label>
+  </div>
+  <div id="priceSummary" class="price-summary"></div>
+  <h2>전세가율 · 전환율 · 대출금리</h2><div id="ratioCards" class="price-summary"></div>
+  <div class="trend-head"><label>지표 추이<select id="trendMetric"></select></label><button id="addTrend" class="quiet">＋ 비교선 추가</button><label>가격 표시<select id="trendScale"><option value="base">가격지수 · 기준 100</option><option value="raw">원래 단위 · 만원 등</option></select></label><label>100 기준월<select id="baseMonth"><option value="auto">기간 첫 유효월</option></select></label><span id="trendPeriod" class="hint"></span></div>
+  <div id="trendList" class="series-list"></div>
+  <div id="trendChart" class="series-chart" tabindex="0"></div><div id="trendTip" class="series-tip"></div>
+  <p class="hint" id="trendHint">100 기준월을 고르거나 기간 첫 유효월을 사용합니다. 변동률과 비율은 %로 표시합니다. 면적별 평균가격 금액은 제공되지 않아 면적별 지수를 사용합니다.</p>
+ </div>
+ <div class="panel"><div class="section-head"><div><div class="eyebrow">PRICE TABLE</div><h2>가격 변동표</h2></div><button id="priceCsv" class="quiet">CSV</button></div>
+ <div class="table-tools"><button class="quiet" id="regionTable">지역별 한눈에</button><button class="quiet" id="monthTable">선택 지역 월별 기록</button></div>
+ <div class="table-scroll"><table><thead id="priceHead"></thead><tbody id="priceBody"></tbody></table></div><p class="hint" id="priceTableHint"></p></div>
+</section>
+<section id="comparePanel" class="panel explorer" aria-labelledby="explorerTitle" hidden>
  <div class="section-head"><div><div class="eyebrow">TIME SERIES</div><h2 id="explorerTitle">지표 비교 그래프</h2></div><button id="clearSeries" class="quiet">선택 비우기</button></div>
  <div class="explorer-add">
   <label>추가할 지표<select id="seriesMetric"></select></label>
@@ -29,8 +54,28 @@
 <p id="seriesHint" class="hint">평균가격은 한국부동산원 조사값이며 실제 거래금액과 다를 수 있습니다. 기준 100은 표시 기간 중 각 지표의 첫 0이 아닌 관측값을 사용합니다. 변동률은 원래 %로 표시합니다. 공급량은 연중 누계의 월별 차이로 산출합니다.</p>
  <details class="series-table"><summary>선택 지표 데이터 표 보기</summary><div class="table-scroll"><table><thead id="seriesHead"></thead><tbody id="seriesBody"></tbody></table></div><button id="seriesCsv" class="quiet">선택 지표 CSV 내려받기</button></details>
 </section>
-<nav id="nav" aria-label="통계 종류"></nav>
+<section id="supplyPanel" hidden aria-label="주택 공급 통계">
+ <div class="panel supply-panel">
+  <div class="section-head"><div><div class="eyebrow">REGIONAL HOUSING SUPPLY</div><h1 id="supplyTitle"></h1></div><span class="badge" id="supplyLatest"></span></div>
+  <p class="hint" id="supplyDescription"></p>
+  <div class="price-filters">
+   <label>기준 연도<select id="sYear"></select></label>
+   <label>기준 월<select id="sMonth"></select></label>
+   <label>지역<select id="sRegion"></select></label>
+   <label id="sBasisWrap">집계 기준<select id="sBasis"></select></label>
+  </div>
+  <div class="supply-summary" id="sSummary"></div>
+  <div class="section-head"><h2 id="sYearTitle">과거 같은 달 비교</h2><button id="sCsv" class="quiet">CSV 다운로드</button></div>
+  <div id="sYearChart" class="series-chart"></div>
+  <div class="trend-head"><h2 id="sMonthTitle">월 실적 추이</h2><label>그래프 기간<select id="sRange"><option value="12">최근 1년</option><option value="36">최근 3년</option><option value="60">최근 5년</option><option value="120">최근 10년</option><option value="999">전체 기간</option></select></label></div>
+  <div id="sMonthChart" class="series-chart"></div>
+ </div>
+ <div class="panel"><div class="section-head"><h2>지역별 비교</h2></div><div class="table-scroll"><table><thead id="sHead"></thead><tbody id="sBody"></tbody></table></div><p class="hint" id="sHint"></p></div>
+</section>
+<div id="legacyPanel">
+<div id="mapIntro" class="map-intro"><div><div class="eyebrow">웹 통계 프로그램 · 광역시·도 → 시군구</div><h1>지도와 함께 보는 매전월 가격 변동</h1><p>광역시·도를 선택하고, 지도를 확대해 지역별 통계를 확인하세요.</p></div><div class="map-jumps"><button class="quiet" id="jumpPrices">매전월 추이 ↓</button><a class="quiet" href="#notesPanel">코멘트 · 업데이트 ↓</a></div></div>
 <section class="panel controls" aria-label="조회 조건">
+<label id="mapIndicatorWrap">표시 지표<select id="mapIndicator"><option value="population">주민등록인구</option><option value="permits">인허가</option><option value="starts">착공</option><option value="completions">준공</option><option value="sales">분양·임대·조합 총합</option><option value="unsold">전체 미분양</option><option value="completed">준공 후 미분양</option><option value="sale" selected>매매 증감률</option><option value="jeonse">전세 증감률</option><option value="rent">월세 증감률</option></select></label>
 <label id="metricWrap">표시 지표<select id="metric"></select></label>
 <label id="basisWrap">가격 자료<select id="basis"><option value="district">시군구 · 아파트 전체</option><option value="size">시도 · 60~85㎡</option></select></label>
 <label>지역<select id="region"></select></label>
@@ -45,6 +90,7 @@
 <div class="panel map-panel">
 <div class="section-head"><div><div class="eyebrow">REGIONAL MAP</div><h2>지역 지도</h2></div><div class="map-actions"><button id="zoomOut" class="quiet" aria-label="축소">−</button><button id="zoomIn" class="quiet" aria-label="확대">+</button><button id="mapReset" class="quiet">전국</button></div></div>
 <div id="provinces" class="provinces"></div>
+<div class="map-color"><button class="quiet" id="provinceColors">광역시·도 색상</button><button class="quiet active" id="valueColors">통계값 색상</button></div>
 <div id="mapFrame"><svg id="map" role="img" aria-label="지역 선택 지도"></svg></div>
 <div id="legend" class="legend"></div><p class="hint">지역을 누르거나 확대해 시군구를 선택하세요. 지도를 끌어 이동할 수 있습니다.</p>
 </div>
@@ -53,6 +99,7 @@
 <section class="panel" id="tablePanel"><div class="section-head"><div><div class="eyebrow">DATA TABLE</div><h2 id="tableTitle">지역별 통계</h2></div><button id="csv" class="quiet">CSV 내려받기</button></div>
 <div class="table-tools"><input id="search" placeholder="지역 이름 검색" aria-label="지역 이름 검색"><select id="tableView" aria-label="표 보기"><option value="regions">지역별 비교</option><option value="history">선택 지역 과거 기록</option></select></div>
 <div class="table-scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div><p class="hint" id="tableHint"></p></section>
+</div>
 <section class="panel" id="notesPanel"><div class="section-head"><div><div class="eyebrow">MY NOTES</div><h2>나의 지역 메모</h2></div><button id="exportNotes" class="quiet">메모 내보내기</button></div>
 <div class="section-head"><h3>공개 업데이트 기록</h3><a href="https://github.com/mingug/real-estate-statistics/edit/main/notes.json" target="_blank" rel="noopener">GitHub에서 공개 기록 관리 ↗</a></div><div id="publishedNotes"></div>
 <form id="noteForm"><label>선택 지역 메모<textarea id="noteText" rows="3" placeholder="지역에 대한 메모를 작성하세요." required></textarea></label><button type="submit">이 브라우저에 저장</button></form><div id="notes"></div>
@@ -68,6 +115,9 @@
 </section>
 <p id="status" role="status" class="hint">자료를 불러오는 중입니다.</p>
 </main><footer>MMK 부동산 통계 · 개인 관리 대시보드</footer>
-<script src="app.js?v=20261219-3" defer></script>
-<script src="explorer.js?v=20261219-3" defer></script>
+</div>
+<script src="app.js?v=20261219-4" defer></script>
+<script src="explorer.js?v=20261219-4" defer></script>
+<script src="price-panel.js?v=20261219-4" defer></script>
+<script src="supply-panel.js?v=20261219-4" defer></script>
 </body></html>
