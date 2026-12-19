@@ -2,14 +2,33 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>마민국 부동산 통계</title>
-<meta name="description" content="마민국의 지역별 주택 공급, 가격 변동, 공시가격 통계 대시보드">
-<link rel="stylesheet" href="style.css?v=20261219-2">
+<title>MMK 부동산 통계</title>
+<meta name="description" content="MMK 지역별 주택 가격과 공급 통계 비교 대시보드">
+<link rel="stylesheet" href="style.css?v=20261219-3">
+<link rel="stylesheet" href="explorer.css?v=20261219-3">
 </head>
 <body>
-<header class="top"><div class="top-inner"><a class="brand" href="./"><span class="logo">▥</span><span>마민국 <b>부동산 통계</b></span></a><span class="edition">REGIONAL HOUSING DATA</span></div></header>
+<header class="top"><div class="top-inner"><a class="brand" href="./"><span class="logo">▥</span><span>MMK <b>부동산 통계</b></span></a><span class="edition">REGIONAL HOUSING DATA</span></div></header>
 <main>
-<div class="intro"><div class="eyebrow">마민국 전용 대시보드</div><h1>지역별 부동산 통계</h1><p>주택 공급부터 매매·임대 가격 흐름과 공동주택 공시가격까지 살펴보세요.</p></div>
+<div class="intro"><div class="eyebrow">MMK 부동산 대시보드</div><h1>지역별 부동산 통계</h1><p>가격과 공급 지표를 선택해 한 그래프에서 비교하세요.</p></div>
+<section class="panel explorer" aria-labelledby="explorerTitle">
+ <div class="section-head"><div><div class="eyebrow">TIME SERIES</div><h2 id="explorerTitle">지표 비교 그래프</h2></div><button id="clearSeries" class="quiet">선택 비우기</button></div>
+ <div class="explorer-add">
+  <label>추가할 지표<select id="seriesMetric"></select></label>
+  <label>지역<select id="seriesRegion"></select></label>
+  <button id="addSeries">＋ 그래프에 추가</button>
+ </div>
+ <div id="seriesList" class="series-list" aria-label="선택한 지표"></div>
+ <div class="explorer-options">
+  <label>표시 방식<select id="seriesScale"><option value="base">시작값 100 · 변동률은 %</option><option value="raw">원래 단위</option></select></label>
+  <label>기간<select id="seriesRange"><option value="12">최근 1년</option><option value="36">최근 3년</option><option value="60" selected>최근 5년</option><option value="120">최근 10년</option><option value="999">전체 기간</option></select></label>
+  <label>종료월<select id="seriesEnd"></select></label>
+ </div>
+ <div id="seriesChart" class="series-chart" tabindex="0" aria-label="선택 지표 시계열 그래프"></div>
+ <div id="seriesTip" class="series-tip" aria-live="polite"></div>
+<p id="seriesHint" class="hint">평균가격은 한국부동산원 조사값이며 실제 거래금액과 다를 수 있습니다. 기준 100은 표시 기간 중 각 지표의 첫 0이 아닌 관측값을 사용합니다. 변동률은 원래 %로 표시합니다. 공급량은 연중 누계의 월별 차이로 산출합니다.</p>
+ <details class="series-table"><summary>선택 지표 데이터 표 보기</summary><div class="table-scroll"><table><thead id="seriesHead"></thead><tbody id="seriesBody"></tbody></table></div><button id="seriesCsv" class="quiet">선택 지표 CSV 내려받기</button></details>
+</section>
 <nav id="nav" aria-label="통계 종류"></nav>
 <section class="panel controls" aria-label="조회 조건">
 <label id="metricWrap">표시 지표<select id="metric"></select></label>
@@ -40,6 +59,7 @@
 <p class="hint">메모는 현재 브라우저에 저장됩니다. 다른 기기와 자동 공유되지 않습니다.</p></section>
 <section class="panel sources"><h2>자료 출처와 기준</h2><p id="sourceNote"></p>
 <ul><li><a href="https://stat.molit.go.kr/" target="_blank" rel="noopener">국토교통 통계누리</a> · 인허가, 착공, 준공, 분양, 미분양</li>
+<li><a href="https://www.reb.or.kr/r-one/portal/bbs/rpt/selectBulletinPage.do?bbCd=RPT&amp;seq=3267" target="_blank" rel="noopener">한국부동산원 전국주택가격동향조사 시계열 통계표</a> · 평균 매매·전세가격과 가격지수, 2026년 11월 자료</li>
 <li><a href="https://www.reb.or.kr/r-one/" target="_blank" rel="noopener">한국부동산원 R-ONE</a> · 가격 변동률, 전세가율</li>
 <li><a href="https://jumin.mois.go.kr/ageStatMonth.do" target="_blank" rel="noopener">행정안전부 주민등록 인구통계</a> · 주민등록 인구</li>
 <li><a href="https://kreri.re.kr/42/?bmode=view&amp;idx=13266915" target="_blank" rel="noopener">한국부동산연구원</a> · 2007~2022 공시가격 변동률</li>
@@ -47,6 +67,7 @@
 <p class="hint">지도 경계는 통계청 SGIS 자료를 vuski/admdongkor 및 <a href="https://github.com/DevMinGeonPark/mapcn-kr">mapcn-kr</a>에서 가공한 자료를 사용합니다. CC BY 4.0. 시·군·구 수준으로 통합 및 단순화된 경계입니다. 기존 공개 대시보드의 공개 통계 스냅샷을 이전했습니다. 자료별 기준 시점은 화면에 표시합니다.</p>
 </section>
 <p id="status" role="status" class="hint">자료를 불러오는 중입니다.</p>
-</main><footer>마민국 부동산 통계 · 개인 관리 대시보드</footer>
-<script src="app.js?v=20261219-2" defer></script>
+</main><footer>MMK 부동산 통계 · 개인 관리 대시보드</footer>
+<script src="app.js?v=20261219-3" defer></script>
+<script src="explorer.js?v=20261219-3" defer></script>
 </body></html>

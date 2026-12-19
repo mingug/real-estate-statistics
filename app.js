@@ -246,6 +246,6 @@ async function init(){
  const names={map:'population-map',popHistory:'population-history',provinces:'province-boundaries',unsold:'unsold-snapshot',supply:'supply',prices:'prices',official:'official',notes:'notes'};
  await Promise.all(Object.entries(names).map(async([k,n])=>{let r=await fetch(n+'.json',{cache:'no-cache'});if(!r.ok)throw Error(n+' '+r.status);data[k]=await r.json()}));
  try{notes=JSON.parse(localStorage.getItem('mingug-housing-notes')||'[]')}catch(e){notes=[]}
- nav();refresh(true);
+ nav();refresh(true);window.dispatchEvent(new CustomEvent('housing-data-ready',{detail:data}));
 }
 init().catch(e=>{$('status').textContent='자료를 불러오지 못했습니다. '+e.message});
